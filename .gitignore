@@ -6,8 +6,13 @@ Thumbs.db
 .vscode/
 *.swp
 
-# Node (将来のPhase 2用)
+# Node
 node_modules/
 
-# Firebase設定（APIキーを含むため非公開）
+# ビルド出力（GitHub Actions）
+_site/
+
+# Firebase設定（firebase-config.example.js をコピーして作成）
+firebase-config.js
+# 旧版の設定ファイル
 firebase-init.js

@@ -2,416 +2,269 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>タケノコ買取受付アプリ</title>
-  <meta name="description" content="タケノコ買取の受付・集計・履歴管理Webアプリ">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- jsPDF -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-  <!-- Firebase SDK (compat) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>タケノコ買取受付</title>
+  <meta name="description" content="タケノコ買取の受付・集計・履歴管理">
+  <meta name="theme-color" content="#2f6b3a">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎋</text></svg>">
+  <link rel="stylesheet" href="css/style.css?v=5">
+
+  <!-- Firebase（firebase-config.js に設定がある場合のみ使用。なければこの端末だけに保存） -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="firebase-init.js"></script>
-  <link rel="stylesheet" href="style.css?v=4">
+  <script src="firebase-config.js" onerror="void 0"></script>
 </head>
 <body>
-  <div id="app">
-    <!-- ローディングオーバーレイ -->
-    <div id="loading-overlay" class="loading-overlay">
-      <div class="loading-spinner"></div>
-      <div class="loading-text">データを読み込んでいます...</div>
-    </div>
-    <!-- ヘッダー -->
-    <header id="main-header">
-      <div class="header-inner">
-        <div class="header-logo">🎋 タケノコ買取受付</div>
-        <div class="header-date" id="header-date"></div>
-      </div>
-    </header>
-
-    <!-- タブナビゲーション -->
-    <nav id="tab-nav">
-      <button class="tab-btn active" data-tab="tab01" id="nav-tab01">⚙️ 設定</button>
-      <button class="tab-btn" data-tab="tab02" id="nav-tab02">📝 受付入力</button>
-      <button class="tab-btn" data-tab="tab03" id="nav-tab03">📋 受付一覧</button>
-      <button class="tab-btn" data-tab="tab04" id="nav-tab04">📊 集計</button>
-      <button class="tab-btn" data-tab="tab05" id="nav-tab05">📈 履歴・分析</button>
-    </nav>
-
-    <!-- メインコンテンツ -->
-    <main id="main-content">
-
-      <!-- TAB-01: 設定 -->
-      <section id="tab01" class="tab-panel active">
-        <h2 class="section-title">設定</h2>
-
-        <!-- 基本設定 -->
-        <div class="card">
-          <h3 class="card-title">📅 基本設定</h3>
-          <div class="form-group">
-            <label for="cfg-date">受付日付</label>
-            <input type="date" id="cfg-date" class="form-input">
-          </div>
-          <div class="price-grid">
-            <div class="form-group">
-              <label for="price-1">規格1 単価 (円/kg)</label>
-              <input type="number" id="price-1" class="form-input" min="0" value="200">
-            </div>
-            <div class="form-group">
-              <label for="price-2">規格2 単価 (円/kg)</label>
-              <input type="number" id="price-2" class="form-input" min="0" value="200">
-            </div>
-            <div class="form-group">
-              <label for="price-3">規格3 単価 (円/kg)</label>
-              <input type="number" id="price-3" class="form-input" min="0" value="100">
-            </div>
-            <div class="form-group">
-              <label for="price-4">規格4 単価 (円/kg)</label>
-              <input type="number" id="price-4" class="form-input" min="0" value="80">
-            </div>
-            <div class="form-group">
-              <label for="price-5">規格5 単価 (円/kg)</label>
-              <input type="number" id="price-5" class="form-input" min="0" value="60">
-            </div>
-            <div class="form-group">
-              <label for="price-kizu">キズ 単価 (円/kg)</label>
-              <input type="number" id="price-kizu" class="form-input" min="0" value="50">
-            </div>
-          </div>
-          <button id="btn-save-cfg" class="btn btn-primary">💾 設定を保存</button>
-          <div id="cfg-save-msg" class="save-msg hidden"></div>
-        </div>
-
-        <!-- 前日残金 -->
-        <div class="card">
-          <h3 class="card-title">💰 前日残金</h3>
-          <div class="prevbal-row">
-            <div class="prevbal-value">
-              <span id="prevbal-display">¥0</span>
-              <span id="prevbal-badge" class="badge badge-auto hidden">自動設定済</span>
-            </div>
-            <div class="prevbal-edit">
-              <input type="number" id="prevbal-input" class="form-input" min="0" placeholder="金額を入力">
-              <button id="btn-prevbal-change" class="btn btn-secondary">変更</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 氏名マスタ -->
-        <div class="card">
-          <h3 class="card-title">👤 氏名マスタ</h3>
-          <div id="name-master-list" class="name-master-list">
-            <p class="empty-msg">まだ登録された氏名がありません</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB-02: 受付入力 -->
-      <section id="tab02" class="tab-panel">
-        <h2 class="section-title">受付入力</h2>
-        <div class="card">
-          <!-- 氏名入力 -->
-          <div class="form-group" style="position:relative;">
-            <label for="input-name">氏名 <span class="required">*</span></label>
-            <input type="text" id="input-name" class="form-input form-input-lg" placeholder="氏名を入力（候補が表示されます）" autocomplete="off">
-            <div id="suggest-dropdown" class="suggest-dropdown hidden"></div>
-          </div>
-
-          <!-- 重量入力（規格ごとにボタンで追加・MAX20） -->
-          <div class="form-group">
-            <label>重量入力 (kg) ─ 規格を選んで ＋ボタンで追加（最大20回）</label>
-            <div class="multi-weight-wrap" id="multi-weight-wrap">
-              <!-- 規格タブ -->
-              <div class="mw-tabs">
-                <button class="mw-tab active" data-grade="0" id="mwtab-0">規格1</button>
-                <button class="mw-tab" data-grade="1" id="mwtab-1">規格2</button>
-                <button class="mw-tab" data-grade="2" id="mwtab-2">規格3</button>
-                <button class="mw-tab" data-grade="3" id="mwtab-3">規格4</button>
-                <button class="mw-tab" data-grade="4" id="mwtab-4">規格5</button>
-                <button class="mw-tab" data-grade="5" id="mwtab-5">キズ</button>
-              </div>
-              <!-- 各規格のパネル (JS で中身を管理) -->
-              <div class="mw-panels">
-                <div class="mw-panel active" id="mwpanel-0">
-                  <div class="mw-rows-list" id="mwlist-0"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-0" data-grade="0">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-0" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-                <div class="mw-panel" id="mwpanel-1">
-                  <div class="mw-rows-list" id="mwlist-1"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-1" data-grade="1">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-1" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-                <div class="mw-panel" id="mwpanel-2">
-                  <div class="mw-rows-list" id="mwlist-2"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-2" data-grade="2">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-2" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-                <div class="mw-panel" id="mwpanel-3">
-                  <div class="mw-rows-list" id="mwlist-3"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-3" data-grade="3">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-3" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-                <div class="mw-panel" id="mwpanel-4">
-                  <div class="mw-rows-list" id="mwlist-4"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-4" data-grade="4">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-4" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-                <div class="mw-panel" id="mwpanel-5">
-                  <div class="mw-rows-list" id="mwlist-5"></div>
-                  <div class="mw-footer">
-                    <button class="mw-add-btn" id="mwadd-5" data-grade="5">＋ 入力欄を追加</button>
-                    <div class="mw-subtotal">合計: <span id="mwsum-5" class="mw-sum-val">0.0 kg</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 金額プレビュー -->
-          <div id="price-preview" class="price-preview">
-            <div class="preview-row">
-              <span>合計重量</span><span id="prev-total-weight">0.0 kg</span>
-            </div>
-            <div class="preview-row">
-              <span>端数前金額</span><span id="prev-raw">¥0</span>
-            </div>
-            <div class="preview-row preview-main">
-              <span>支払金額（10円切上）</span><span id="prev-rounded">¥0</span>
-            </div>
-            <div class="preview-row preview-adj" id="prev-adj-row">
-              <span>調整額</span><span id="prev-adj">¥0</span>
-            </div>
-          </div>
-
-          <button id="btn-register" class="btn btn-success btn-full" disabled>✅ 登録する</button>
-          <div id="register-msg" class="save-msg hidden"></div>
-        </div>
-      </section>
-
-      <!-- TAB-03: 受付一覧 -->
-      <section id="tab03" class="tab-panel">
-        <h2 class="section-title">受付一覧</h2>
-
-        <!-- サマリーカード -->
-        <div class="summary-cards">
-          <div class="summary-card">
-            <div class="summary-label">受付件数</div>
-            <div class="summary-value" id="sum-count">0 件</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-label">合計重量</div>
-            <div class="summary-value" id="sum-weight">0.0 kg</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-label">当日合計</div>
-            <div class="summary-value" id="sum-total">¥0</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-label">残金</div>
-            <div class="summary-value" id="sum-balance">¥0</div>
-          </div>
-        </div>
-
-        <!-- 一覧テーブル -->
-        <div class="card table-card">
-          <div class="table-wrapper">
-            <table id="records-table" class="data-table">
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>氏名</th>
-                  <th>規格1</th>
-                  <th>規格2</th>
-                  <th>規格3</th>
-                  <th>規格4</th>
-                  <th>規格5</th>
-                  <th>キズ</th>
-                  <th>合計kg</th>
-                  <th>支払額</th>
-                  <th>調整</th>
-                  <th>削除</th>
-                </tr>
-              </thead>
-              <tbody id="records-tbody">
-                <tr><td colspan="12" class="empty-row">受付データがありません</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB-04: 集計 -->
-      <section id="tab04" class="tab-panel">
-        <h2 class="section-title">集計</h2>
-
-        <!-- 納品書テーブル -->
-        <div class="card">
-          <h3 class="card-title">📄 納品書</h3>
-          <div class="table-wrapper">
-            <table class="data-table" id="delivery-table">
-              <thead>
-                <tr>
-                  <th>品名</th>
-                  <th>数量 (kg)</th>
-                  <th>単価 (円/kg)</th>
-                  <th>金額 (円)</th>
-                </tr>
-              </thead>
-              <tbody id="delivery-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- 集計サマリー -->
-        <div class="card agg-summary-card">
-          <h3 class="card-title">💹 集計サマリー</h3>
-          <div class="agg-summary">
-            <div class="agg-row agg-main">
-              <span>当日合計</span><span id="agg-day-total">¥0</span>
-            </div>
-            <div class="agg-row">
-              <span>前日残金</span><span id="agg-prev-bal">¥0</span>
-            </div>
-            <div class="agg-row agg-balance">
-              <span>残　　金</span><span id="agg-balance">¥0</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- LINE報告テキスト -->
-        <div class="card">
-          <h3 class="card-title">📱 LINE報告テキスト</h3>
-          <div class="btn-row">
-            <button id="btn-gen-line" class="btn btn-secondary">📝 テキスト生成</button>
-            <button id="btn-copy-line" class="btn btn-outline">📋 コピー</button>
-          </div>
-          <textarea id="line-textarea" class="report-textarea" rows="12" placeholder="「テキスト生成」を押すと報告文が生成されます" readonly></textarea>
-        </div>
-
-        <!-- PDF出力 -->
-        <div class="card">
-          <h3 class="card-title">🖨️ PDF出力（当日納品書）</h3>
-          <button id="btn-pdf-day" class="btn btn-outline">📥 PDFダウンロード</button>
-        </div>
-
-        <!-- 確定・保存 -->
-        <div class="card card-confirm">
-          <h3 class="card-title">✅ 本日分を確定・保存</h3>
-          <p class="confirm-note">保存すると前日残金が自動更新され、受付データがリセットされます。</p>
-          <button id="btn-confirm-day" class="btn btn-danger btn-full">📌 本日分を確定・保存</button>
-          <div id="confirm-msg" class="save-msg hidden"></div>
-        </div>
-      </section>
-
-      <!-- TAB-05: 履歴・分析 -->
-      <section id="tab05" class="tab-panel">
-        <h2 class="section-title">履歴・分析</h2>
-
-        <!-- 集計単位切り替え -->
-        <div class="card">
-          <div class="unit-switch">
-            <button class="unit-btn active" data-unit="daily" id="unit-daily">日別</button>
-            <button class="unit-btn" data-unit="weekly" id="unit-weekly">週別</button>
-            <button class="unit-btn" data-unit="monthly" id="unit-monthly">月別</button>
-            <button class="unit-btn" data-unit="yearly" id="unit-yearly">年別</button>
-          </div>
-        </div>
-
-        <!-- 集計テーブル -->
-        <div class="card table-card">
-          <div class="table-wrapper">
-            <table class="data-table" id="history-table">
-              <thead>
-                <tr>
-                  <th>期間</th>
-                  <th>件数</th>
-                  <th>規格1 (kg)</th>
-                  <th>規格2 (kg)</th>
-                  <th>規格3 (kg)</th>
-                  <th>規格4 (kg)</th>
-                  <th>規格5 (kg)</th>
-                  <th>キズ (kg)</th>
-                  <th>合計金額</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="history-tbody">
-                <tr><td colspan="9" class="empty-row">確定済みデータがありません</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- アクションボタン -->
-        <div class="card">
-          <div class="btn-row">
-            <button id="btn-csv" class="btn btn-secondary">📊 CSV出力</button>
-            <button id="btn-pdf-summary" class="btn btn-outline">🖨️ PDF出力</button>
-          </div>
-          <br>
-          <h4 class="card-subtitle">📱 LINE用集計テキスト</h4>
-          <div class="btn-row">
-            <button id="btn-gen-line-hist" class="btn btn-secondary">📝 テキスト生成</button>
-            <button id="btn-copy-line-hist" class="btn btn-outline">📋 コピー</button>
-          </div>
-          <textarea id="line-hist-textarea" class="report-textarea" rows="10" placeholder="「テキスト生成」を押すと集計テキストが生成されます" readonly></textarea>
-        </div>
-      </section>
-
-    </main>
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <div>データを読み込んでいます…</div>
   </div>
 
-  <!-- 履歴編集モーダル -->
-  <div id="history-edit-modal" class="modal-overlay hidden">
+  <header class="app-header">
+    <div class="brand">🎋 タケノコ買取受付</div>
+    <button type="button" class="date-chip" id="header-date" title="受付日を変更（設定）"></button>
+    <div class="sync" id="sync-status" aria-live="polite"></div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button type="button" class="tab active" data-tab="entry" role="tab"><span class="tab-ico">📝</span><span>受付入力</span></button>
+    <button type="button" class="tab" data-tab="list" role="tab"><span class="tab-ico">📋</span><span>受付一覧</span><span class="tab-badge" id="list-badge"></span></button>
+    <button type="button" class="tab" data-tab="close" role="tab"><span class="tab-ico">📊</span><span>集計・確定</span></button>
+    <button type="button" class="tab" data-tab="history" role="tab"><span class="tab-ico">📈</span><span>履歴</span></button>
+    <button type="button" class="tab" data-tab="settings" role="tab"><span class="tab-ico">⚙️</span><span>設定</span></button>
+  </nav>
+
+  <main class="main">
+
+    <!-- ===================== 受付入力 ===================== -->
+    <section class="panel active" id="panel-entry">
+      <div class="card">
+        <div class="edit-banner hidden" id="edit-banner">
+          <span>✏️ <b id="edit-banner-no"></b> を編集中</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-cancel">編集をやめる</button>
+        </div>
+
+        <div class="field name-field">
+          <label for="name">氏名 <span class="req">必須</span></label>
+          <input type="text" id="name" class="input input-lg" placeholder="氏名（ひらがな・カタカナどちらでも候補が出ます）" autocomplete="off" enterkeyhint="next">
+          <div class="suggest hidden" id="suggest" role="listbox"></div>
+        </div>
+
+        <div class="field">
+          <label>規格を選んで重量を追加 <span class="hint">（1規格 最大20回）</span></label>
+          <div class="grade-grid" id="grade-grid"></div>
+        </div>
+
+        <div class="weigh-row">
+          <div class="weigh-target" id="weigh-target">規格1</div>
+          <input type="text" id="weight" class="input input-xl" inputmode="decimal" placeholder="0.0" autocomplete="off" enterkeyhint="done" aria-label="重量(kg)">
+          <span class="unit">kg</span>
+          <button type="button" class="btn btn-primary btn-add" id="btn-add">＋ 追加</button>
+        </div>
+        <div class="weigh-msg" id="weigh-msg"></div>
+
+        <div class="entries" id="entries"></div>
+      </div>
+
+      <div class="card preview">
+        <div class="preview-grid">
+          <div><span class="muted">合計重量</span><b id="pv-kg">0.0 kg</b></div>
+          <div><span class="muted">端数前金額</span><b id="pv-raw">¥0</b></div>
+          <div><span class="muted">調整額</span><b id="pv-adj">¥0</b></div>
+        </div>
+        <div class="pay">
+          <span>支払金額 <small>（10円切り上げ）</small></span>
+          <strong id="pv-pay">¥0</strong>
+        </div>
+        <button type="button" class="btn btn-success btn-block btn-lg" id="btn-register" disabled>✅ 登録する</button>
+      </div>
+    </section>
+
+    <!-- ===================== 受付一覧 ===================== -->
+    <section class="panel" id="panel-list">
+      <div class="stats">
+        <div class="stat"><span>受付件数</span><b id="st-count">0 件</b></div>
+        <div class="stat"><span>合計重量</span><b id="st-kg">0.0 kg</b></div>
+        <div class="stat"><span>当日合計</span><b id="st-total">¥0</b></div>
+        <div class="stat"><span>残金</span><b id="st-balance">¥0</b></div>
+      </div>
+      <div class="card flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>No.</th><th class="left">氏名</th>
+                <th>規格1</th><th>規格2</th><th>規格3</th><th>規格4</th><th>規格5</th><th>キズ</th>
+                <th>合計kg</th><th>支払額</th><th>調整</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="records-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 集計・確定 ===================== -->
+    <section class="panel" id="panel-close">
+      <div class="notice hidden" id="close-notice"></div>
+
+      <div class="card">
+        <h2 class="card-title">📄 納品書 <span class="muted" id="close-date"></span></h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th class="left">品名</th><th>数量 (kg)</th><th>単価 (円/kg)</th><th>金額 (円)</th></tr></thead>
+            <tbody id="delivery-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="totals">
+          <div class="totals-row main"><span>当日合計</span><b id="ag-total">¥0</b></div>
+          <div class="totals-row"><span>前日残金</span><b id="ag-prev">¥0</b></div>
+          <div class="totals-row balance"><span>残　　金</span><b id="ag-balance">¥0</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">📱 LINE報告テキスト</h2>
+        <textarea id="line-day" class="report" rows="12" readonly></textarea>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" data-copy="line-day">📋 コピー</button>
+          <button type="button" class="btn btn-secondary" id="btn-print-day">🖨️ 納品書を印刷 / PDF保存</button>
+        </div>
+      </div>
+
+      <div class="card card-danger">
+        <h2 class="card-title">📌 本日分を確定・保存</h2>
+        <p class="muted">確定すると履歴に保存され、残金が次回の「前日残金」に引き継がれます。受付一覧は空になります。</p>
+        <button type="button" class="btn btn-danger btn-block btn-lg" id="btn-confirm">本日分を確定・保存</button>
+      </div>
+    </section>
+
+    <!-- ===================== 履歴 ===================== -->
+    <section class="panel" id="panel-history">
+      <div class="card">
+        <div class="segmented" id="unit-switch">
+          <button type="button" class="active" data-unit="daily">日別</button>
+          <button type="button" data-unit="weekly">週別</button>
+          <button type="button" data-unit="monthly">月別</button>
+          <button type="button" data-unit="yearly">年別</button>
+        </div>
+      </div>
+
+      <div class="card flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th class="left">期間</th><th>件数</th>
+                <th>規格1</th><th>規格2</th><th>規格3</th><th>規格4</th><th>規格5</th><th>キズ</th>
+                <th>合計kg</th><th>合計金額</th><th id="hist-extra-head">残金</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+            <tfoot id="history-foot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" id="btn-csv">📊 集計CSV</button>
+          <button type="button" class="btn btn-secondary" id="btn-csv-detail">🧾 明細CSV（全受付）</button>
+          <button type="button" class="btn btn-secondary" id="btn-print-summary">🖨️ 印刷 / PDF保存</button>
+        </div>
+        <h3 class="card-subtitle">📱 LINE用集計テキスト</h3>
+        <textarea id="line-hist" class="report" rows="10" readonly></textarea>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" data-copy="line-hist">📋 コピー</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 設定 ===================== -->
+    <section class="panel" id="panel-settings">
+      <div class="card">
+        <h2 class="card-title">📅 受付日と単価</h2>
+        <div class="field">
+          <label for="cfg-date">受付日付</label>
+          <input type="date" id="cfg-date" class="input">
+        </div>
+        <div class="price-grid" id="price-grid"></div>
+        <button type="button" class="btn btn-primary" id="btn-save-cfg">💾 設定を保存</button>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">💰 前日残金</h2>
+        <div class="prevbal">
+          <b id="prevbal-value">¥0</b>
+          <span class="tag tag-auto hidden" id="prevbal-auto">確定時に自動設定</span>
+        </div>
+        <div class="inline-form">
+          <input type="number" id="prevbal-input" class="input" step="1" placeholder="金額を入力して変更">
+          <button type="button" class="btn btn-secondary" id="btn-prevbal">変更</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">👤 氏名マスタ <span class="muted" id="names-count"></span></h2>
+        <input type="search" id="names-filter" class="input" placeholder="絞り込み">
+        <div class="names" id="names-list"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">🗄️ データ</h2>
+        <p class="muted" id="storage-info"></p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" id="btn-backup">⬇️ 全データをバックアップ（JSON）</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 履歴の明細・修正 -->
+  <div class="modal hidden" id="hist-modal" role="dialog" aria-modal="true" aria-labelledby="hist-modal-title">
     <div class="modal-box">
-      <h3 class="modal-title">📝 確定データを編集</h3>
-      <div class="modal-body">
-        <div class="form-group">
-          <label>日付</label>
-          <input type="date" id="edit-hist-date" class="form-input" readonly style="opacity:0.6;">
-        </div>
-        <div class="form-group">
-          <label>受付件数</label>
-          <input type="number" id="edit-hist-count" class="form-input" min="0">
-        </div>
-        <label style="color:var(--text-secondary);font-size:0.85rem;margin-bottom:0.5rem;display:block;">重量 (kg)</label>
-        <div class="weight-grid" style="margin-bottom:1rem;">
-          <div class="weight-item"><label class="weight-label">規格1</label><input type="number" id="edit-w0" class="form-input weight-input" min="0" step="0.1"></div>
-          <div class="weight-item"><label class="weight-label">規格2</label><input type="number" id="edit-w1" class="form-input weight-input" min="0" step="0.1"></div>
-          <div class="weight-item"><label class="weight-label">規格3</label><input type="number" id="edit-w2" class="form-input weight-input" min="0" step="0.1"></div>
-          <div class="weight-item"><label class="weight-label">規格4</label><input type="number" id="edit-w3" class="form-input weight-input" min="0" step="0.1"></div>
-          <div class="weight-item"><label class="weight-label">規格5</label><input type="number" id="edit-w4" class="form-input weight-input" min="0" step="0.1"></div>
-          <div class="weight-item"><label class="weight-label">キズ</label><input type="number" id="edit-w5" class="form-input weight-input" min="0" step="0.1"></div>
-        </div>
-        <div class="form-group">
-          <label>合計金額 (円)</label>
-          <input type="number" id="edit-hist-total" class="form-input" min="0">
-        </div>
-        <div class="form-group">
-          <label>前日残金 (円)</label>
-          <input type="number" id="edit-hist-prevbal" class="form-input" min="0">
-        </div>
+      <div class="modal-head">
+        <h2 id="hist-modal-title">確定データ</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
-      <div class="modal-footer">
-        <button id="edit-hist-cancel" class="btn btn-secondary">キャンセル</button>
-        <button id="edit-hist-save"   class="btn btn-primary">💾 保存</button>
+      <div class="modal-body">
+        <div class="table-wrap">
+          <table class="table table-sm">
+            <thead><tr><th>No.</th><th class="left">氏名</th><th>規格1</th><th>規格2</th><th>規格3</th><th>規格4</th><th>規格5</th><th>キズ</th><th>支払額</th></tr></thead>
+            <tbody id="hist-detail-body"></tbody>
+          </table>
+        </div>
+
+        <details class="fix">
+          <summary>集計値を手で修正する</summary>
+          <p class="muted">明細とは別に、集計の数値だけを直します（明細は変わりません）。</p>
+          <div class="fix-grid">
+            <label>受付件数<input type="number" id="ed-count" class="input" min="0" step="1"></label>
+            <label>当日合計 (円)<input type="number" id="ed-total" class="input" step="1"></label>
+            <label>前日残金 (円)<input type="number" id="ed-prev" class="input" step="1"></label>
+          </div>
+          <div class="fix-grid fix-grid-6" id="ed-weights"></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="btn-hist-save">💾 修正を保存</button>
+          </div>
+        </details>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger-ghost" id="btn-hist-delete">この日の確定データを削除</button>
+        <button type="button" class="btn btn-secondary" data-close-modal>閉じる</button>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=4"></script>
+  <div class="toast hidden" id="toast" role="status"></div>
+  <div id="print-area" class="print-area"></div>
+
+  <script src="js/calc.js?v=5"></script>
+  <script src="js/store.js?v=5"></script>
+  <script src="js/report.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

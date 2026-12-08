@@ -44,7 +44,9 @@
   // ===== CSV =====
 
   function csvCell(v) {
-    const s = String(v == null ? '' : v);
+    let s = String(v == null ? '' : v);
+    // Excel で開いたときに「=」「+」「-」「@」で始まる文字列が数式として実行されないようにする
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 

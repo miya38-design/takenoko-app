@@ -18,23 +18,86 @@
     return { date: C.localDateStr(), prices: C.DEFAULT_PRICES.slice(), prevBal: 0, _autobal: false };
   }
 
+  // ----------------------------------------------------------------------
+  // 受け取ったデータの検査
+  // Firestore は誰でも書き込める設定のため、読み込んだ値は信用せず型をそろえてから使う
+  // （文字列が紛れ込んでも画面に HTML として出ない・計算や画面が壊れないように）
+  // ----------------------------------------------------------------------
+
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const isDate = v => typeof v === 'string' && DATE_RE.test(v);
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const nums6 = a => {
+    const out = (Array.isArray(a) ? a.slice(0, 6) : []).map(v => Math.max(0, num(v)));
+    while (out.length < 6) out.push(0);
+    return out;
+  };
+  const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
   function normalizeCfg(raw) {
-    const cfg = Object.assign(defaultCfg(), raw || {});
-    if (!Array.isArray(cfg.prices) || cfg.prices.length < 6) cfg.prices = C.DEFAULT_PRICES.slice();
-    cfg.prices = cfg.prices.slice(0, 6).map(p => Math.round(Number(p) || 0));
-    cfg.prevBal = Number(cfg.prevBal) || 0;
-    return cfg;
+    const r = isPlainObject(raw) ? raw : {};
+    const def = defaultCfg();
+    return {
+      date: isDate(r.date) ? r.date : def.date,
+      prices: Array.isArray(r.prices) && r.prices.length >= 6 ? nums6(r.prices).map(Math.round) : def.prices,
+      prevBal: Math.round(num(r.prevBal)),
+      _autobal: r._autobal === true,
+    };
+  }
+
+  function normalizeEntries(e) {
+    if (!isPlainObject(e) && !Array.isArray(e)) return undefined;
+    const out = {};
+    for (let i = 0; i < 6; i++) {
+      const list = e[i] || e[String(i)];
+      out[i] = Array.isArray(list) ? list.slice(0, C.MAX_ENTRIES_PER_GRADE).map(num).filter(v => v > 0) : [];
+    }
+    return out;
   }
 
   function normalizeRecord(r, fallbackOrder) {
-    const weights = Array.isArray(r.weights) ? r.weights.slice(0, 6).map(w => Number(w) || 0) : [0, 0, 0, 0, 0, 0];
-    while (weights.length < 6) weights.push(0);
-    return Object.assign({}, r, {
-      id: String(r.id),
-      name: String(r.name || ''),
-      weights,
-      createdAt: Number(r.createdAt) || fallbackOrder || 0,
+    const src = isPlainObject(r) ? r : {};
+    const rec = {
+      id: String(src.id == null ? '' : src.id).slice(0, 64),
+      name: String(src.name == null ? '' : src.name).slice(0, 100),
+      weights: nums6(src.weights),
+      raw: num(src.raw),
+      rounded: num(src.rounded),
+      adj: num(src.adj),
+      createdAt: num(src.createdAt) || fallbackOrder || 0,
+      updatedAt: num(src.updatedAt),
+    };
+    const entries = normalizeEntries(src.entries);
+    if (entries) rec.entries = entries;
+    return rec;
+  }
+
+  function normalizeNames(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).forEach(k => {
+      const n = Math.round(num(raw[k]));
+      if (k && n > 0) out[k] = n;
     });
+    return out;
+  }
+
+  function normalizeHistory(h) {
+    const recs = Array.isArray(h.records) ? h.records.filter(isPlainObject).map((r, i) => normalizeRecord(r, i + 1)) : [];
+    const out = {
+      date: h.date,
+      records: recs,
+      sumW: nums6(h.sumW),
+      totA: num(h.totA),
+      prevBal: num(h.prevBal),
+      balance: num(h.balance),
+      adj: num(h.adj),
+      count: Math.max(0, Math.round(num(h.count))),
+    };
+    if (Array.isArray(h.prices)) out.prices = nums6(h.prices);
+    if (h.confirmedAt) out.confirmedAt = num(h.confirmedAt);
+    if (h.editedAt) out.editedAt = num(h.editedAt);
+    return out;
   }
 
   function sortRecords(list) {
@@ -42,7 +105,10 @@
   }
 
   function sortHistory(list) {
-    return list.filter(h => h && h.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+    return (Array.isArray(list) ? list : [])
+      .filter(h => isPlainObject(h) && isDate(h.date))
+      .map(normalizeHistory)
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
   }
 
   function newId() {
@@ -68,8 +134,10 @@
       const recs = readJSON(LS.records, []);
       return {
         cfg: normalizeCfg(readJSON(LS.cfg, null)),
-        records: sortRecords((Array.isArray(recs) ? recs : []).map((r, i) => normalizeRecord(r, i + 1))),
-        names: readJSON(LS.names, {}) || {},
+        records: sortRecords((Array.isArray(recs) ? recs : [])
+          .filter(isPlainObject)
+          .map((r, i) => normalizeRecord(Object.assign({}, r, { id: r.id == null || r.id === '' ? 'local' + (i + 1) : r.id }), i + 1))),
+        names: normalizeNames(readJSON(LS.names, {})),
         history: sortHistory(readJSON(LS.history, []) || []),
       };
     }
@@ -205,17 +273,19 @@
         ref.records.onSnapshot(opts, snap => {
           const d = snap.exists ? snap.data() : {};
           const legacy = Array.isArray(d.data)
-            ? d.data.map((r, i) => normalizeRecord(Object.assign({}, r, { id: 'legacy' + (i + 1) }), i + 1))
+            ? d.data.filter(isPlainObject).map((r, i) => normalizeRecord(Object.assign({}, r, { id: 'legacy' + (i + 1) }), i + 1))
             : [];
-          const items = Object.values(d.items || {}).map(r => normalizeRecord(r, 0));
-          state.records = sortRecords(legacy.concat(items));
+          const items = isPlainObject(d.items)
+            ? Object.keys(d.items).map(k => normalizeRecord(Object.assign({}, d.items[k], { id: k }), 0))
+            : [];
+          state.records = sortRecords(legacy.concat(items).filter(r => r.id));
           if (!snap.metadata.fromCache) migrateLegacyRecords(legacy);
           markReady('records'); emit();
         }, fail('records'));
 
         ref.names.onSnapshot(opts, snap => {
           const d = snap.exists ? snap.data() : {};
-          state.names = d.data || {};
+          state.names = normalizeNames(d.data);
           markReady('names'); emit();
         }, fail('names'));
 

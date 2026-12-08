@@ -1,22 +1,76 @@
 rules_version = '2';
+
+// タケノコ買取受付アプリ用 Firestore ルール
+//
+// ⚠️ ログイン機能がないため、読み取り・書き込みは誰でもできます（URL や設定値を知っていれば可能）。
+//    このルールでできるのは「アプリが使う場所・形のデータ以外を拒否する」ことまでです。
+//    - アプリが使う4か所以外への読み書きは拒否
+//    - 設定・当日受付・氏名マスタの文書そのものの削除は拒否（アプリは削除しない）
+//    - 型・項目名・件数をチェックし、壊れたデータや巨大なデータの書き込みを拒否
+//
+// 反映方法：Firebase コンソール > Firestore Database > ルール に貼り付けて「公開」
+//           または  npx firebase deploy --only firestore:rules --project <プロジェクトID>
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // アプリが使う4コレクションのみ許可
-    match /cfg/main {
-      allow read, write: if true;
-    }
-    match /records/main {
-      allow read, write: if true;
-    }
-    match /names/main {
-      allow read, write: if true;
-    }
-    match /history/{date} {
-      allow read, write: if true;
+    function isDate(s) {
+      return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
-    // 上記以外は全拒否（不正な新コレクション作成・全スキャンを防ぐ）
+    // 項目があればその型、なければ OK
+    function optNumber(d, k) { return !(k in d) || d[k] is number; }
+    function optBool(d, k)   { return !(k in d) || d[k] is bool; }
+
+    // ---- 設定 ----
+    function validCfg(d) {
+      return d.keys().hasOnly(['date', 'prices', 'prevBal', '_autobal'])
+        && (!('date' in d) || isDate(d.date))
+        && (!('prices' in d) || (d.prices is list && d.prices.size() == 6))
+        && optNumber(d, 'prevBal')
+        && optBool(d, '_autobal');
+    }
+
+    match /cfg/main {
+      allow read: if true;
+      allow create, update: if validCfg(request.resource.data);
+    }
+
+    // ---- 当日の受付（items.{受付ID} に1件ずつ。data は旧版の形式） ----
+    match /records/main {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['items', 'data'])
+        && (!('items' in request.resource.data)
+            || (request.resource.data.items is map && request.resource.data.items.size() <= 1000))
+        && (!('data' in request.resource.data) || request.resource.data.data is list);
+    }
+
+    // ---- 氏名マスタ（氏名 → 登録回数） ----
+    match /names/main {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['data'])
+        && request.resource.data.data is map
+        && request.resource.data.data.size() <= 10000;
+    }
+
+    // ---- 確定済みの日次データ（文書ID = 日付） ----
+    function validHistory(d, date) {
+      return d.keys().hasOnly(['date', 'records', 'sumW', 'totA', 'prevBal', 'balance', 'adj', 'count',
+                               'prices', 'confirmedAt', 'editedAt'])
+        && d.date == date
+        && d.records is list && d.records.size() <= 1000
+        && d.sumW is list && d.sumW.size() == 6
+        && d.totA is number && d.prevBal is number && d.balance is number && d.count is number
+        && optNumber(d, 'adj') && optNumber(d, 'confirmedAt') && optNumber(d, 'editedAt')
+        && (!('prices' in d) || (d.prices is list && d.prices.size() == 6));
+    }
+
+    match /history/{date} {
+      allow read: if true;
+      allow create, update: if isDate(date) && validHistory(request.resource.data, date);
+      allow delete: if isDate(date);
+    }
+
+    // 上記以外は全拒否
     match /{document=**} {
       allow read, write: if false;
     }

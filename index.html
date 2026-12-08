@@ -6,13 +6,16 @@
   <title>タケノコ買取受付</title>
   <meta name="description" content="タケノコ買取の受付・集計・履歴管理">
   <meta name="theme-color" content="#2f6b3a">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <!-- 読み込めるスクリプト・通信先を限定（万一 HTML が埋め込まれても外部へ送信・実行されにくくする） -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎋</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 
   <!-- Firebase（firebase-config.js に設定がある場合のみ使用。なければこの端末だけに保存） -->
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js" onerror="void 0"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js" integrity="sha384-ajMUFBUFMCyjh8uxJg6bkGcKe9RTolyjwbxB3yES0QQMenP3Oztj/W9vA2SJPcIh" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js" integrity="sha384-XMIl1b2Ez9tKAM0R5q67/iLdfnlLBl9kfo40X5WMtCPb+3OLplrjnOxZTYCg1SKY" crossorigin="anonymous"></script>
+  <script src="firebase-config.js"></script>
 </head>
 <body>
   <div id="loading" class="loading">
@@ -262,9 +265,9 @@
   <div class="toast hidden" id="toast" role="status"></div>
   <div id="print-area" class="print-area"></div>
 
-  <script src="js/calc.js?v=5"></script>
-  <script src="js/store.js?v=5"></script>
-  <script src="js/report.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/calc.js?v=6"></script>
+  <script src="js/store.js?v=6"></script>
+  <script src="js/report.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>
